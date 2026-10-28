@@ -207,10 +207,13 @@ end
 
 -- The name screen flow (operator 2026-10-25): the box sits top right and is part of the flow - the game's "confirm"
 -- (Enter / the gamepad's confirm button) on the name list moves INTO the box (Steam's on-screen keyboard on a
--- controller), and confirming in the box goes on to the next screen. The game's own confirm is held back meanwhile
--- (its Button_A / Button_Confirm rows get no key), so Enter on the list can no longer skip the custom name. The
--- creator.ini NameBoxKeys (Tab, the left stick click by default) leave the box without going on.
-local CONFIRM_ROWS = { "Button_A", "Button_Confirm" }
+-- controller), and confirming in the box goes on to the next screen. Meanwhile the game doesn't get the confirm KEY
+-- at all (WaCa Core's SwallowKey: the key still reaches the mods): the screen turns Enter into its confirm commands
+-- (Button_A, Button_Confirm, Button_Skip) from a mapping of its own - blanking the menu-key tables' rows changed nothing
+-- and Enter on the list went straight on to the next screen (VM 2026-10-28). Inside the box the key goes to the game
+-- again (Enter commits the name). The creator.ini NameBoxKeys (Tab, the left stick click by default) leave the box
+-- without going on.
+local CONFIRM_ROWS = { "Button_A", "Button_Confirm", "Button_Skip" }
 -- the screens with a name box: the creator's name screen (your own name = the prefix) and the warrior ceremony's
 -- suffix choice (your own warrior suffix)
 local NAME_SCREENS = {
@@ -219,9 +222,9 @@ local NAME_SCREENS = {
     { cls = "GuiPopupWarriorName", key = "Suffix", hint = "Your warrior suffix",
       label = "Your own warrior suffix (optional, e.g. heart) - confirm to type it, confirm again to go on" },
 }
-local name = nil   -- { screen, tree, held = { {table, row, key} }, confirmKeys = {key = true}, focused, leaving, steamWait }
+local name = nil   -- { screen, tree, held, confirmKeys = {key = true}, focused, leaving, steamWait }
 
-local function nameBox() return name and child(name.tree, "WaCaNameBox") or nil end
+local function nameBox() return name and name.tree and child(name.tree, "WaCaNameBox") or nil end
 
 local function boxKeys()
     local keys = {}
@@ -231,45 +234,33 @@ local function boxKeys()
     return keys
 end
 
--- hold back the game's confirm on every menu-key table (keyboard + each gamepad type); the keys are remembered
--- Every row bound to a confirm key is held, not just the confirm rows: a key fires every row it is bound to, and the
--- keyboard table also binds Enter to Button_Skip - with only Button_A / Button_Confirm held, Enter still went on to the
--- next screen through Skip (operator 2026-10-25).
+-- the confirm keys kept from the game (on) or given back (off) - keyboard keys only (a gamepad button is no window key)
+local function keepConfirm(on)
+    for key in pairs(name and name.confirmKeys or {}) do
+        if not key:find("^Gamepad") then WaCa.Command("SwallowKey|" .. key .. "|" .. (on and "1" or "0")) end
+    end
+end
+
+-- the confirm keys: every key on the confirm rows of the menu-key tables (keyboard + each gamepad type)
 local function holdConfirm()
     if name.held then return end
-    name.held, name.confirmKeys = {}, {}
+    name.held, name.confirmKeys = true, {}
     for _, t in ipairs(WaCa.MenuKeyTables()) do
-        local keys = {}
         for _, row in ipairs(CONFIRM_ROWS) do
             local key = WaCa.UIRowKey(t, row)
-            if key and key ~= "None" then keys[key] = true; name.confirmKeys[key] = true end
-        end
-        local tpath = t:GetFullName():gsub("^%S+ ", "")
-        local rows = WaCa.UIRows(t)
-        if #rows == 0 then rows = CONFIRM_ROWS end
-        for _, row in ipairs(rows) do
-            local key = WaCa.UIRowKey(t, row)
-            if key and keys[key] then
-                table.insert(name.held, { t = tpath, row = row, key = key })
-                WaCa.SetUIKeyIn(t, row, "None")
-            end
+            if key and key ~= "None" then name.confirmKeys[key] = true end
         end
     end
-    local rowNames = {}
-    for _, h in ipairs(name.held) do rowNames[h.row] = true end
+    keepConfirm(true)
     local list = {}
-    for r in pairs(rowNames) do table.insert(list, r) end
+    for k in pairs(name.confirmKeys) do table.insert(list, k) end
     table.sort(list)
-    log("name screen: the game's confirm goes into the name box first (%d menu rows held: %s)", #name.held,
-        table.concat(list, ", "))
+    log("name screen: the game's confirm goes into the name box first (%s)", table.concat(list, ", "))
 end
 
 local function releaseConfirm()
     if not name or not name.held then return end
-    for _, h in ipairs(name.held) do
-        local t = StaticFindObject(h.t)
-        if t and t:IsValid() then WaCa.SetUIKeyIn(t, h.row, h.key) end
-    end
+    keepConfirm(false)
     name.held = nil
 end
 
@@ -277,6 +268,7 @@ local function focusBox(withController)
     local box = nameBox()
     if not box then return end
     name.wantFocus = true          -- the focus-in event that follows is the box's (HasKeyboardFocus can lag behind it)
+    keepConfirm(false)             -- (in the box Enter is the game's again: it commits the name)
     pcall(function() box:SetKeyboardFocus() end)
     if withController then
         name.steamWait = true      -- the full-screen keyboard's answer arrives as the SteamTextInput event
@@ -288,18 +280,30 @@ end
 
 local function leaveBox()
     name.leaving = true
+    if name.held then keepConfirm(true) end
     pcall(function() StaticFindObject("/Script/UMG.Default__WidgetBlueprintLibrary"):SetFocusToGameViewport() end)
 end
 
--- on to the next screen: the game's confirm comes back, and the screen gets the confirm command it would have had
+-- on to the next screen: the game's confirm comes back - and when the screen is still up a moment later (the key that
+-- committed the name went to the box, not the game), the confirm key is pressed for real: the confirm command sent to
+-- the screen directly did nothing (VM 2026-10-28)
 local function goOn(screen)
+    if name then name.done = true end
+    local keys = name and name.confirmKeys or {}
+    local cls = name and name.spec.cls
     releaseConfirm()
-    local pc
-    for _, c in ipairs(FindAllOf("SwtPlayerController") or {}) do
-        if c:IsValid() and c.Player and c.Player:IsValid() then pc = c end
-    end
-    local ok, err = pcall(function() screen:OnListenCommand(5, 0, pc) end)     -- Button_A, IE_Pressed
-    log("name screen: name done - on to the next screen%s", ok and "" or (" (" .. tostring(err) .. ")"))
+    log("name screen: name done - on to the next screen")
+    -- (the keyboard back to the game: after the box let go of it nothing had it, and the game saw no key)
+    pcall(function() StaticFindObject("/Script/UMG.Default__WidgetBlueprintLibrary"):SetFocusToGameViewport() end)
+    ExecuteInGameThreadWithDelay(500, function()
+        local up = cls and shownScreen(cls)
+        if not (up and up:IsValid() and up:IsInViewport()) then return end
+        local key = keys.Enter and "Enter" or next(keys)
+        if key and not key:find("^Gamepad") then
+            log("name screen: still up - pressing %s", key)
+            WaCa.Command("PressKey|" .. key)
+        end
+    end)
 end
 
 local function currentValue(key)
@@ -342,9 +346,17 @@ local function setupNameScreen(screen, spec)
     end
     corner(label, 60, 1100, 80)
     corner(box, 150, 900, 100)
-    releaseConfirm()
-    name = { spec = spec, screen = screenId(screen), tree = treePath(screen) }
-    holdConfirm()
+    -- the game's confirm was held back BEFORE the screen was built (nameScreenBuilding): the screen's key listeners
+    -- take their keys as it is built - a hold from here (once it is up) came too late, and Enter on the list went on to
+    -- the next screen (VM 2026-10-28; the operator: "you never get focus on the custom name field")
+    local early = name and name.early and name.spec == spec and name
+    if early then
+        name = { spec = spec, screen = screenId(screen), tree = treePath(screen), held = early.held, confirmKeys = early.confirmKeys }
+    else
+        releaseConfirm()
+        name = { spec = spec, screen = screenId(screen), tree = treePath(screen) }
+        holdConfirm()
+    end
     log("name screen: name box added (top right)")
 end
 
@@ -369,6 +381,15 @@ end
 -- the name screen whose box we manage, when it is this screen
 local function ourNameScreen(screen)
     return name and name.screen == screenId(screen) and nameBox() or nil
+end
+
+-- a name screen is about to be built (its Construct, before it runs): the game's confirm is held back now
+local function nameScreenBuilding(screen)
+    local spec = nameSpec(screen)
+    if not spec then return end
+    releaseConfirm()
+    name = { spec = spec, early = true }
+    holdConfirm()
 end
 
 local function nameScreenShown(screen)
@@ -421,18 +442,33 @@ local function steamText(submitted, text)
 end
 
 -- a key on the name screen (the raw key hook): the game's confirm on the list = into the box; a leave key = out
-function Creator.NameKey(key)
+-- A keyboard key moves into the box when it is LET GO (KeyUp): focused on its press, the box got that same key's Enter
+-- and committed at once - empty, and the screen went on (VM 2026-10-28; the operator: "you never get focus on the
+-- custom name field"). A gamepad button (no key-up event) moves in on its press.
+function Creator.NameKey(key, up)
     if not name or not shownScreen(name.spec.cls) then return end
     local box = nameBox()
     if not box then return end
     local inBox = name.focused or box:HasKeyboardFocus()
     local gamepad = key:find("^Gamepad") ~= nil
-    if not inBox and name.confirmKeys and name.confirmKeys[key] then
-        focusBox(gamepad)
+    -- (a key arriving right after the name was committed - its own late key-up - doesn't go back in)
+    local into = not inBox and not name.leaving and not name.done and ((name.confirmKeys and name.confirmKeys[key]) or boxKeys()[key])
+    if into or name.armed == key then
+        log("name screen: %s %s (in the box: %s)", key, up and "let go" or "pressed", tostring(inBox))
+    end
+    if up then
+        if name.armed == key then
+            name.armed = nil
+            -- (and a moment later: the engine hands its window messages to Slate later in the frame - the key's own
+            -- Enter character still came after a focus on the next tick; VM 2026-10-28)
+            ExecuteInGameThreadWithDelay(250, function()
+                if name and nameBox() and not nameBox():HasKeyboardFocus() then focusBox(false) end
+            end)
+        end
+    elseif into then
+        if gamepad then focusBox(true) else name.armed = key end
     elseif inBox and boxKeys()[key] then
         leaveBox()
-    elseif not inBox and boxKeys()[key] then
-        focusBox(gamepad)
     end
 end
 
@@ -1263,7 +1299,14 @@ function Creator.Init(c)
     ctx = c
     WaCa, log, modDir = c.WaCa, c.log, c.modDir
     modsDir = c.modsDir or (modDir:match("^(.+)[/\\][^/\\]+$") or modDir)
+    -- (a reload of this mod while the name screen kept Enter from the game: it goes back to the game)
+    WaCa.Command("SwallowKey|Enter|0")
     WaCa.On("ScreenShown", onScreenShown)
+    WaCa.Watch("Construct", "/Script/SwtEngine.SwtScreen", "WaCaScreenBuilding", "pre")
+    WaCa.On("WaCaScreenBuilding", function(screen)
+        local ok, err = pcall(nameScreenBuilding, screen)
+        if not ok then log("name screen: %s", tostring(err)) end
+    end)
     WaCa.On("ScreenHidden", onScreenHidden)
     WaCa.On("ScreenFocusIn", nameFocusIn)
     WaCa.On("ScreenFocusOut", nameFocusOut)
@@ -1318,8 +1361,10 @@ function Creator.Init(c)
         ExecuteInGameThread(sanitize)
     end)
     -- raw key presses (KeyDown fires as the key reaches the game window, before the game handles it): the reaction
-    -- runs on the next tick, after the game saw the key - focusing the name box on Enter at once let that same Enter
-    -- commit the empty box
+    -- runs on the next tick, after the game saw the key; the name box is entered on the key's release (NameKey)
+    WaCa.On("KeyUp", function(_, name)
+        ExecuteInGameThread(function() Creator.NameKey(name, true) end)
+    end)
     WaCa.On("KeyDown", function(_, name)
         ExecuteInGameThread(function() Creator.NameKey(name) end)
         if name == "F8" or name == "LeftMouseButton" then ExecuteInGameThread(function() onlineKey(name) end) end
