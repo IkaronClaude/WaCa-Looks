@@ -126,6 +126,22 @@ table.insert(onSlotChanged, function()
     appliedKey, appliedText, originalText = nil, nil, nil
 end)
 
+-- the name labels already up (the HUD's cat panel, the pause menu's cat info) keep the text they were given - one still
+-- showing the game's name gets yours (after the warrior ceremony the HUD kept "Dapplepool": VM 2026-10-29)
+local function relabel(gameName, name)
+    for _, cls in ipairs({ "GuiExplorationCharacterSlot", "GuiExplorationPauseCatInfo" }) do
+        for _, w in ipairs(FindAllOf(cls) or {}) do
+            pcall(function()
+                local t = w.mcGuiTextName
+                if w:IsValid() and t and t:IsValid() and t:GetText():ToString():lower() == gameName:lower() then
+                    t:SetText(FText(name))
+                    log("your name on the %s: %s", cls, name)
+                end
+            end)
+        end
+    end
+end
+
 local function applyName()
     local ini = WaCa.ReadIni(modDir .. "/config/names.ini")
     local cfg = ini and ini["Player"] or {}
@@ -141,6 +157,15 @@ local function applyName()
     end
     if not data then return end
     local prefixId, suffixId = data.PrefixNameId:ToString(), data.SuffixNameId:ToString()
+    -- (your cat's name as the game keeps it - the save's player Customization: the warrior ceremony changes it there and
+    -- the HUD follows it, while the pawn's own copy keeps the old one until the next load - VM 2026-10-29)
+    if not creating then
+        pcall(function()
+            local c = WaCa.GameProgress()["Gameplay.Combat.Character.Cat.Player"].Customization
+            local p, sfx = c:match('PrefixNameId="([^"]*)"'), c:match('SuffixNameId="([^"]*)"')
+            if p and p ~= "" and sfx then prefixId, suffixId = p, sfx end
+        end)
+    end
     if prefixId == "" then return end
     local key = prefixId .. suffixId
     if key ~= appliedKey and appliedKey then
@@ -153,7 +178,15 @@ local function applyName()
         if appliedKey then WaCa.SetText(appliedKey, originalText); appliedKey, appliedText, originalText = nil, nil, nil end
         return
     end
-    if generated == "" or original:sub(1, #generated) ~= generated then return end
+    if generated == "" then return end
+    if original:sub(1, #generated) ~= generated then
+        -- (its text is ours already - written before a mod reload, which forgets what it was: the game's name rebuilt
+        -- from the suffix's text on another prefix - only your cat's own entry is ever rewritten)
+        local other = prefixId == "STR_CAT_NAME1" and "STR_CAT_NAME2" or "STR_CAT_NAME1"
+        local sfx = WaCa.NameSuffixText(other, suffixId)
+        if sfx == "" then return end
+        original = generated .. sfx
+    end
     local suffix = original:sub(#generated + 1)
     -- your own warrior suffix (names.ini Suffix) replaces the game's once you have one (not as a kit / apprentice)
     if ownSuffix ~= "" and suffixId ~= "_KIT" and suffixId ~= "_PAW" then suffix = ownSuffix end
@@ -162,6 +195,7 @@ local function applyName()
     if WaCa.SetText(key, name) then
         appliedKey, appliedText, originalText = key, name, original
         log("your name: %s (the game's: %s)", name, original)
+        relabel(original, name)
     end
 end
 
@@ -487,7 +521,21 @@ local function isPlayerCat(actor)
 end
 
 WaCa.On("ScreenShown", guarded("screen shown", function() requestRefresh() end))
-WaCa.On("ScreenHidden", guarded("screen hidden", function() requestRefresh() end))
+WaCa.On("ScreenHidden", guarded("screen hidden", function(screen)
+    requestRefresh()
+    -- (the ceremony's name popup: the game gives your cat its picked warrior name a moment AFTER the popup closes, with
+    -- no event of its own - your own name then sat on the old name's text and the new one showed the game's: VM
+    -- 2026-10-29, "Dapplepool" instead of "ghheart". Look again once it has.)
+    local cls = ""
+    pcall(function() cls = screen:GetClass():GetFName():ToString() end)
+    if cls:find("PopupWarriorName") then
+        for _, ms in ipairs({ 2000, 6000 }) do
+            ExecuteWithDelay(ms, function() ExecuteInGameThread(function() requestRefresh() end) end)
+        end
+    end
+end))
+-- (a save: the name the game keeps may have changed - the ceremony saves your new warrior name)
+WaCa.On("GameSaved", guarded("game saved", function() requestRefresh() end))
 WaCa.On("CatSpawned", guarded("cat spawned", function(actor)
     Roster.SyncCat(WaCa.CatComponent(actor))
     if isPlayerCat(actor) then requestRefresh() end
