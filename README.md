@@ -7,7 +7,7 @@ type yourself.
 - **Your own name**: a text box on the name screen (top right). The game's name list stays as your *online* name; the
   typed name is what you see in the game. Enter on the name list moves into the box (Steam's on-screen keyboard opens
   on a controller); Tab / the left stick click leave it. The warrior ceremony gets the same box for your own warrior
-  **suffix**.
+  **suffix** - your name shows right after the ceremony picks the game's new warrior name (the HUD included).
 - **Any colour**: the colour pickers (fur, pattern, markings) get a hex box showing the selected swatch - type any
   `#RRGGBB` and press Enter. Extra swatches in the palettes (`config/palette.ini`).
 - **More shapes in the game's own grids**: looks like the included **Colourpoint** are entries of the pattern /
