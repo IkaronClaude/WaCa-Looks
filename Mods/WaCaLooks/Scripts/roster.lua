@@ -8,7 +8,7 @@
 --
 -- 1. Doubled names: a suffix that repeats the prefix ("Blaze" + "blaze") is replaced by another suffix that cats of
 --    the same rank already use - picked deterministically from the prefix, so the same cat always gets the same name.
--- 2. Pinned cats (config/roster.ini lists roster files): a section per cat -
+-- 2. Pinned cats (config/roster.ini lists roster files; every mod's content/roster.ini too): a section per cat -
 --      [Narrative.ThunderClanDeputy]   a story cat (wacaroles.lua: ENarrativeRole)
 --      [ThunderClan.Leader]            the first cat of that rank in that clan (EClanType . EGiverRole)
 --      [ThunderClan.Warrior.3]         the third one
@@ -109,6 +109,23 @@ local function loadRosters()
             end
         end
     end
+    -- and every enabled mod's own content/roster.ini (a story pack brings its cats without editing this mod's
+    -- config - the library exercise 2026-10-30), after the listed rosters: later mods win per key
+    pcall(function()
+        for _, mod in ipairs(WaCa.EnabledMods(modsDir)) do
+            local ini = mod ~= "WaCaLooks" and WaCa.ReadIni(modsDir .. "/" .. mod .. "/content/roster.ini")
+            for section, t in pairs(ini or {}) do
+                if section ~= "" and type(t) == "table" then
+                    sections[section] = sections[section] or { __order = {} }
+                    for _, k in ipairs(t.__order or {}) do
+                        if sections[section][k] == nil then table.insert(sections[section].__order, k) end
+                        sections[section][k] = t[k]
+                    end
+                    log("roster: [%s] from %s", section, mod)
+                end
+            end
+        end
+    end)
     return sections
 end
 
