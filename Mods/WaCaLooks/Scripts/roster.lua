@@ -150,12 +150,45 @@ local function pin(d, section, label)
     return label
 end
 
+-- LIVE PINS (library exercise 2026-10-30: this game's generator keeps no lists - NPCClansData and
+-- NarrativeCustomDataMap are empty on the VM and in the operator's log no pass ever ran - so pins by rank never found
+-- a cat): a section can name the cat as it is in the world - [Cat.<its name now>] (Troutwing) or [Narrative.<story
+-- role>] - and is applied to that cat's own data when it shows up.
+local liveSections                  -- the roster sections, for live pins (loaded with the first pass)
+local liveTried = {}                -- name key -> true once looked up
+local function livePin(comp, d, key)
+    if liveTried[key] then return nil end
+    liveTried[key] = true
+    liveSections = liveSections or loadRosters()
+    local section, label
+    local name = WaCa.GetText(key)
+    if name and name ~= "" and liveSections["Cat." .. name] then
+        section, label = liveSections["Cat." .. name], "Cat." .. name
+    else
+        pcall(function()
+            local role = comp:GetOwner().narrativeRole
+            local roleName = type(role) == "number" and enumName("ENarrativeRole", role)
+            if roleName and liveSections["Narrative." .. roleName] then
+                section, label = liveSections["Narrative." .. roleName], "Narrative." .. roleName
+            end
+        end)
+    end
+    if not section then return nil end
+    pin(d, section, label)
+    log("roster: %s (%s) pinned%s", label, name or key, section.Name and (" as " .. section.Name) or "")
+    return str(d.PrefixNameId) .. str(d.SuffixNameId)
+end
+
 -- copy the pinned / fixed values onto one spawned NPC's own data (it was copied from the generator at spawn)
 local function syncCat(comp)
     if not comp or not comp:IsValid() then return end
     local d = comp.CustomData
     local prefixId, suffixId = str(d.PrefixNameId), str(d.SuffixNameId)
     local key = prefixId .. suffixId
+    if prefixId ~= "" and not pinnedLooks[key] then
+        local ok, newKey = pcall(livePin, comp, d, key)
+        if ok and newKey then key = newKey end
+    end
     local changed = false
     if renamed[key] then
         d.SuffixNameId = renamed[key]
@@ -210,7 +243,17 @@ function Roster.Run(force)
     if not manager or not manager:IsValid() then return end
     local count = 0
     pcall(function() eachGenerated(manager, function() count = count + 1 end) end)
-    if count == 0 then return end
+    if count == 0 then
+        -- (no generator lists in this game version: live pins only - the cats in the world)
+        if force or not liveSections then
+            liveSections, liveTried = loadRosters(), {}
+            local n = 0
+            for _ in pairs(liveSections) do n = n + 1 end
+            log("procedural cats: the generator keeps no lists - %d roster section(s) for the cats in the world", n)
+        end
+        syncSpawned()
+        return
+    end
     local stamp = tostring(count) .. "/" .. tostring(WaCa.CurrentSlot())
     if not force and stamp == lastStamp then
         syncSpawned()
@@ -219,6 +262,7 @@ function Roster.Run(force)
     lastStamp = stamp
     lookCache = {}                      -- the roster is read again: its looks too
     local sections = loadRosters()
+    liveSections, liveTried = sections, {}
     local pools = suffixPools(manager)
     local pinned = {}
     eachGenerated(manager, function(d, rank, index)
