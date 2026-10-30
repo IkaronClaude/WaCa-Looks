@@ -26,8 +26,9 @@ type yourself.
   warrior `Suffix`).
 - **No more doubled names** from the game's generator ("Blazeblaze" gets another suffix; the same cat always gets
   the same name).
-- **Fixed cats for specific roles** (`config/roster.ini` + `rosters/`, see `rosters/Example.ini`): pin a story cat or a
-  clan's generated cat by rank to a name, the game's own look values and extra colours / masks.
+- **Fixed cats for specific roles** (`config/roster.ini` + `rosters/`, see `rosters/Example.ini`): pin a cat - by its name
+  in the world (`[Cat.Troutwing]`), a story role, or a clan's generated cat by rank - to a name, the game's own look
+  values and extra colours / masks. A story pack brings its own as `contentoster.ini` (no listing needed).
 
 ## Saved with your save
 Everything chosen goes into a small file next to the game's save (`%LOCALAPPDATA%\Wrc\Saved\SaveGames\
