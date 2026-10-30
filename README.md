@@ -33,7 +33,8 @@ type yourself.
 Everything chosen goes into a small file next to the game's save (`%LOCALAPPDATA%\Wrc\Saved\SaveGames\
 WrcGame.<save>-<character slot>.WaCaModKit.ini` - the name is kept from the all-in-one WaCa ModKit, so older saves keep
 their looks), written when the game saves and loaded with that save; it wins over `names.ini` / `appearance.ini` (the
-defaults for saves without their own). The game's own save only ever gets the game's own values (a custom colour is
+defaults for saves without their own). A cat made in the creator records which cat the file is for; a file
+made for another cat is not used. The game's own save only ever gets the game's own values (a custom colour is
 saved as the nearest game colour), so it stays loadable without the mod, and online play shows the game's look.
 
 ## Making looks and pattern packs (no code)

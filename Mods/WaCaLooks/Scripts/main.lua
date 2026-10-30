@@ -28,7 +28,7 @@ local slot = { id = nil, data = {}, dirty = false }
 local onSlotChanged = {}          -- callbacks(newSlotId): the name / look state of the previous slot is reset
 
 local function loadSlot(id)
-    slot.id, slot.dirty = id, false
+    slot.id, slot.dirty, slot.checked, slot.foreign = id, false, nil, false
     slot.data = (id and WaCa.ReadIni(WaCa.SlotFile(SLOT_FILE, id))) or nil
     -- 0.5.0 - 0.5.3 named character slot 0's sidecar after the save GUID alone: read it (written under the new name)
     local legacy = id and id:match("^(.+)%-0$")
@@ -48,6 +48,8 @@ end
 
 local function saveSlot()
     if not slot.id or not slot.dirty then return end
+    -- (another cat's sidecar under this slot is left as it is)
+    if slot.foreign then return end
     if WaCa.WriteIni(WaCa.SlotFile(SLOT_FILE, slot.id), slot.data, SLOT_HEADER) then
         slot.dirty = false
         log("save slot %s: sidecar written", slot.id)
@@ -474,12 +476,36 @@ Creator.Init({
 table.insert(onSlotChanged, Creator.OnSlotChanged)
 
 
+-- WHOSE SIDECAR: a cat made with the creator records its game name's prefix id ([Cat] PrefixNameId - it stays the
+-- same through the rank names). A sidecar made for another cat is not used: before 2026-10-28 every cat of a save
+-- read as character slot 0, so a cat made then wrote its name into slot 0's sidecar - the save's first cat came up
+-- with it (Dapplepatch as "Coldpatch", operator 2026-10-30). Sidecars without the record are used as they are.
+local function checkOwner(cat)
+    if slot.checked == slot.id then return end
+    local owner = slot.data.Cat and slot.data.Cat.PrefixNameId
+    if not owner or owner == "" then slot.checked = slot.id return end
+    local prefixId
+    pcall(function()
+        local c = WaCa.GameProgress()["Gameplay.Combat.Character.Cat.Player"].Customization
+        prefixId = c:match('PrefixNameId="([^"]*)"')
+    end)
+    if (not prefixId or prefixId == "") and cat then pcall(function() prefixId = cat.PrefixNameId:ToString() end) end
+    if not prefixId or prefixId == "" then return end
+    slot.checked = slot.id
+    if prefixId == owner then return end
+    log("save slot %s: its sidecar was made for another cat (%s, this cat is %s) - not used", tostring(slot.id), owner,
+        prefixId)
+    slot.data, slot.foreign = {}, true
+    for _, fn in ipairs(onSlotChanged) do fn(slot.id) end
+end
+
 -- the player's cat as it is now: a pending creation settled, the name (it changes with your rank - the ceremony is a
 -- screen) and the look applied
 local function refreshPlayer(force)
     checkSlot()
     local cat = playerCustomData()
     if cat then Creator.OnPlayerCat(cat) end
+    checkOwner(cat)
     applyName()
     applyAppearance(force)
 end

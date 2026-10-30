@@ -541,6 +541,8 @@ function Creator.OnPlayerCat(customData)
                 n = n + 1
             end
         end
+        -- (whose sidecar this is: main.lua checkOwner)
+        pcall(function() ctx.setSlotValue("Cat", "PrefixNameId", customData.PrefixNameId:ToString()) end)
         ctx.writeSlot()
         log("character creation saved with the new cat's save slot %s (%d values)", tostring(ctx.slotId()), n)
     else
