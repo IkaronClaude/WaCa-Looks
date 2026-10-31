@@ -388,11 +388,11 @@ local function rebuild(comp)
 end
 
 -- the SHAPE (tickets.md "Decouple cat stats from looks"): appearance.ini [Player] BodyValue / FaceValue / FurValue /
--- EyeValue / WhiskerValue / TailIdx / EarIdx / CatSize set the cat's look data (its FCatCustomData) before the build -
+-- EyeValue / WhiskerValue / TailIdx / EarIdx set the cat's look data (its FCatCustomData) before the build -
 -- the stats live apart in the save (GameplayProgression.Stats, set once by the creator), so the body you see no longer
 -- has to be the one the stats came from. Not while the creator is open (its own choices rule there).
 local ownBuild, shapeQueued = false, false
-local SHAPE_KEYS = { "BodyValue", "FaceValue", "FurValue", "EyeValue", "WhiskerValue", "TailIdx", "EarIdx", "CatSize" }
+local SHAPE_KEYS = { "BodyValue", "FaceValue", "FurValue", "EyeValue", "WhiskerValue", "TailIdx", "EarIdx" }   -- (not CatSize: it sizes nothing in the world, VM 2026-10-31)
 -- returns the values it replaced: put back right after the (synchronous) build, so the data the game SAVES stays the
 -- cat's own - the mod never changes the save
 local shapeSkipped = {}
@@ -410,7 +410,7 @@ local function applyShape(comp)
         if v then
             pcall(function()
                 was[key] = d[key]
-                d[key] = key == "CatSize" and v or math.floor(v)
+                d[key] = math.floor(v)
             end)
         end
     end
