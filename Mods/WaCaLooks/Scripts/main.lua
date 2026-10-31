@@ -391,13 +391,18 @@ end
 -- EyeValue / WhiskerValue / TailIdx / EarIdx / CatSize set the cat's look data (its FCatCustomData) before the build -
 -- the stats live apart in the save (GameplayProgression.Stats, set once by the creator), so the body you see no longer
 -- has to be the one the stats came from. Not while the creator is open (its own choices rule there).
+local ownBuild, shapeQueued = false, false
 local SHAPE_KEYS = { "BodyValue", "FaceValue", "FurValue", "EyeValue", "WhiskerValue", "TailIdx", "EarIdx", "CatSize" }
 -- returns the values it replaced: put back right after the (synchronous) build, so the data the game SAVES stays the
 -- cat's own - the mod never changes the save
+local shapeSkipped = {}
+local function skipShape(why)
+    if not shapeSkipped[why] then shapeSkipped[why] = true log("look: the shape from appearance.ini not applied - %s", why) end
+end
 local function applyShape(comp)
-    if Creator.IsOpen() then return nil end
+    if Creator.IsOpen() then skipShape("the creator is open") return nil end
     local cfg = lookFor(comp)
-    if not cfg then return nil end
+    if not cfg then skipShape("no look for this cat") return nil end
     local d = comp.CustomData
     local was = {}
     for _, key in ipairs(SHAPE_KEYS) do
@@ -409,7 +414,12 @@ local function applyShape(comp)
             end)
         end
     end
-    if next(was) then log("look: the shape from appearance.ini (the stats stay)") end
+    if next(was) then log("look: the shape from appearance.ini (the stats stay)")
+    else
+        for _, key in ipairs(SHAPE_KEYS) do
+            if tonumber(cfg[key] or "") then skipShape("its values didn't take (" .. key .. ")") break end
+        end
+    end
     return was
 end
 
@@ -418,6 +428,39 @@ local function restoreShape(comp, was)
     local d = comp.CustomData
     for key, v in pairs(was) do pcall(function() d[key] = v end) end
 end
+
+WaCa.On("CatLookPart", function(comp)
+    if not comp or not comp:IsValid() then return end
+    local cfg = lookFor(comp)
+    if not cfg then return end
+    -- (THE GAME rebuilt the player's cat by itself - a respawn, the creator closing: its own shape values went in; the
+    -- shape from appearance.ini goes on again just after - one rebuild per build, ours not counted)
+    if not ownBuild and not shapeQueued and not Creator.IsOpen() then
+        local mine = false
+        for _, pc2 in ipairs(WaCa.PlayerCats(false)) do
+            if pc2:GetAddress() == comp:GetAddress() then mine = true end
+        end
+        if not mine then return end                                -- (your cat only - the shape is yours)
+        local wants = false
+        for _, key in ipairs(SHAPE_KEYS) do if tonumber(cfg[key] or "") then wants = true end end
+        if wants then
+            shapeQueued = true
+            ExecuteInGameThreadWithDelay(200, function()
+                shapeQueued = false
+                pcall(function()
+                    if not comp:IsValid() then return end
+                    log("look: the game rebuilt your cat - the shape from appearance.ini goes on again")
+                    local was = applyShape(comp)
+                    ownBuild = true
+                    rebuild(comp)
+                    ownBuild = false
+                    restoreShape(comp, was)
+                end)
+            end)
+        end
+    end
+end)
+
 
 -- the player's cats that need a build with the current look: all of them when the look changed, else the ones that
 -- were never built with it (a pawn whose first build came before it was known as the player's)
@@ -428,7 +471,9 @@ local function rebuildCats(all)
             builtWithLook[id] = nil
             log("look: rebuilding %s", id:match("([^.:]+%.[^.:]+)$") or id)
             local okShape, was = pcall(applyShape, comp)
+            ownBuild = true
             rebuild(comp)
+            ownBuild = false
             if okShape then restoreShape(comp, was) end
             if not builtWithLook[id] then builtWithLook[id] = false end     -- built, but without a look (none set)
         end
