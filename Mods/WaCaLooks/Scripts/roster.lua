@@ -157,6 +157,7 @@ end
 local liveSections                  -- the roster sections, for live pins (loaded with the first pass)
 local liveTried = {}                -- name key -> true once looked up
 local liveTaken = {}                -- a [<Clan>.<GiverRole>] section -> true once a cat has it
+local liveCount = {}                -- "<Clan>.<GiverRole>" -> how many such cats have shown up
 local function livePin(comp, d, key)
     if liveTried[key] then return nil end
     liveTried[key] = true
@@ -181,7 +182,14 @@ local function livePin(comp, d, key)
             local owner = comp:GetOwner()
             local clan = enumName("EClanType", owner.ClanType)
             local giver = enumName("EGiverRole", owner.GiverRole)
-            for _, k in ipairs({ clan .. "." .. giver, clan .. "." .. giver .. ".1" }) do
+            -- (the n-th cat of that job to show up: [RiverClan.Warrior.3] - a canon roster's warriors; the order is the
+            -- order the game brings the cats in)
+            local job = clan .. "." .. giver
+            liveCount[job] = (liveCount[job] or 0) + 1
+            local n = liveCount[job]
+            local keys = { job .. "." .. n }
+            if n == 1 then keys[2] = job end
+            for _, k in ipairs(keys) do
                 if not section and liveSections[k] and not liveTaken[k] then
                     section, label = liveSections[k], k
                     liveTaken[k] = true
@@ -262,7 +270,7 @@ function Roster.Run(force)
     if count == 0 then
         -- (no generator lists in this game version: live pins only - the cats in the world)
         if force or not liveSections then
-            liveSections, liveTried, liveTaken = loadRosters(), {}, {}
+            liveSections, liveTried, liveTaken, liveCount = loadRosters(), {}, {}, {}
             local n = 0
             for _ in pairs(liveSections) do n = n + 1 end
             log("procedural cats: the generator keeps no lists - %d roster section(s) for the cats in the world", n)
@@ -278,7 +286,7 @@ function Roster.Run(force)
     lastStamp = stamp
     lookCache = {}                      -- the roster is read again: its looks too
     local sections = loadRosters()
-    liveSections, liveTried, liveTaken = sections, {}, {}
+    liveSections, liveTried, liveTaken, liveCount = sections, {}, {}, {}
     local pools = suffixPools(manager)
     local pinned = {}
     eachGenerated(manager, function(d, rank, index)
