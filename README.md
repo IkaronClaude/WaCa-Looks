@@ -21,7 +21,7 @@ type yourself.
   whiskers), per-part colours (`Tail.Fur = #3E2B22`, or `Tail.Fur = Pattern` to follow a coat colour), any of the
   game's 23 patterns and 20 markings in either mask slot (`MarkingsMask = game:M12_Mask`), PNG pattern packs, look
   presets (`Look = Name`), and the shape apart from the stats (`BodyValue`, `FaceValue`, `FurValue`, `EyeValue`,
-  `WhiskerValue`, `TailIdx`, `EarIdx`, `CatSize`) - your cat can look different from the body its stats came from.
+  `WhiskerValue`, `TailIdx`, `EarIdx`) - your cat can look different from the body its stats came from.
 - `config/names.ini`: a free-form name (`Prefix = Moss` gives Mosskit, Mosspaw, Moss<warrior suffix>; an own
   warrior `Suffix`).
 - **No more doubled names** from the game's generator ("Blazeblaze" gets another suffix; the same cat always gets
