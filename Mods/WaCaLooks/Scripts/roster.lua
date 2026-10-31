@@ -158,6 +158,30 @@ local liveSections                  -- the roster sections, for live pins (loade
 local liveTried = {}                -- name key -> true once looked up
 local liveTaken = {}                -- a [<Clan>.<GiverRole>] section -> true once a cat has it
 local liveCount = {}                -- "<Clan>.<GiverRole>" -> how many such cats have shown up
+-- STABLE NUMBERED PINS (canon roster draft, VM 2026-10-31: [RiverClan.Warrior.1] was Nightheart one session, Slatefire
+-- the next - the game brings its cats in another order each time): which game cat (its own name key) holds which
+-- [<Clan>.<Job>.<n>] is kept with the save (WrcGame.<slot>.WaCaLooks.ini [Pins]); the same cat takes the same pin, a
+-- new one the first number nobody holds
+local pins                          -- "<Clan>.<Job>.<n>" -> the cat's own name key, for this save (nil: not read yet)
+local pinsSlot
+local function pinFile() return WaCa.SlotFile and WaCa.SlotFile("WaCaLooks") or nil end
+local function loadPins()
+    local slot = WaCa.CurrentSlot and WaCa.CurrentSlot() or nil
+    if pins and pinsSlot == slot then return pins end
+    pinsSlot, pins = slot, {}
+    local data = WaCa.ReadIni(pinFile() or "") or {}
+    for k, v in pairs(data["Pins"] or {}) do if k ~= "__order" then pins[k] = v end end
+    return pins
+end
+local function savePins()
+    local path = pinFile()
+    if not path then return end
+    local sec, order = {}, {}
+    for k, v in pairs(pins) do sec[k] = v order[#order + 1] = k end
+    table.sort(order)
+    sec.__order = order
+    WaCa.WriteIni(path, { Pins = sec, __order = { "Pins" } }, "; WaCa Looks - which of this save's cats holds which numbered roster pin")
+end
 local function livePin(comp, d, key)
     if liveTried[key] then return nil end
     liveTried[key] = true
@@ -186,9 +210,23 @@ local function livePin(comp, d, key)
             -- order the game brings the cats in)
             local job = clan .. "." .. giver
             liveCount[job] = (liveCount[job] or 0) + 1
-            local n = liveCount[job]
-            local keys = { job .. "." .. n }
-            if n == 1 then keys[2] = job end
+            local keys = {}
+            -- (this cat's own numbered pin from earlier, else the first number nobody holds in this save)
+            local held = loadPins()
+            for k, who in pairs(held) do
+                if who == key and k:sub(1, #job + 1) == job .. "." then keys[#keys + 1] = k end
+            end
+            if #keys == 0 then
+                for n = 1, 64 do
+                    local k = job .. "." .. n
+                    if not held[k] and not liveTaken[k] then
+                        if liveSections[k] then held[k] = key savePins() end
+                        keys[1] = k
+                        break
+                    end
+                end
+            end
+            if liveCount[job] == 1 then keys[#keys + 1] = job end
             for _, k in ipairs(keys) do
                 if not section and liveSections[k] and not liveTaken[k] then
                     section, label = liveSections[k], k
