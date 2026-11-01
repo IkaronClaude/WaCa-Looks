@@ -140,6 +140,13 @@ local function store(section, key, value)
     end
 end
 
+-- a story pack's start asks for a WARRIOR name (WaCa Clan Life start.ini Name = Warrior, the sticky "story.start"):
+-- the name box takes your warrior's whole name, kept as is (no kit / apprentice suffix) - per cat (Name.Warrior = 1)
+local function warriorStart()
+    local s = WaCa.Latest and WaCa.Latest("story.start")
+    return type(s) == "table" and type(s.name) == "string" and s.name:lower() == "warrior"
+end
+
 -- a custom swatch picked on one of the player's cats (the creator preview included): keep its colour, give the game
 -- back one of its own indices
 local function sanitize()
@@ -312,6 +319,12 @@ local function currentValue(key)
 end
 
 local function setupNameScreen(screen, spec)
+    if spec.key == "Prefix" and warriorStart() then
+        spec = { cls = spec.cls, key = spec.key, hint = "Your warrior's name",
+                 label = "Your warrior's whole name (e.g. Mossheart) - this story starts you as a warrior - confirm to type it, confirm again to go on" }
+        store("Name", "Warrior", "1")
+        log("name screen: a story pack's warrior start - the box takes the whole warrior name")
+    end
     local canvas = screen.WidgetTree.RootWidget
     if not canvas or not canvas:IsValid() or not canvas.AddChildToCanvas then
         log("name screen: no root canvas")
@@ -501,6 +514,10 @@ end
 -- the name typed in the creator while creating, or nil
 function Creator.PendingName()
     return pending and pending.Name and pending.Name.Prefix or nil
+end
+
+function Creator.PendingWarrior()
+    return pending and pending.Name and pending.Name.Warrior == "1" or false
 end
 
 -- the preview's CURRENT look (an earlier choice must not match later); kept as it was when no preview is left

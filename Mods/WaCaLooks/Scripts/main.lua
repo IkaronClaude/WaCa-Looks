@@ -150,12 +150,15 @@ local function applyName()
     -- the save slot's own name wins over names.ini
     local custom = slotValue("Name", "Prefix") or cfg.Prefix or ""
     local ownSuffix = slotValue("Name", "Suffix") or cfg.Suffix or ""
+    -- a story pack's warrior start (creator.lua): the typed name is the whole warrior name
+    local warrior = slotValue("Name", "Warrior") == "1"
     local data = playerCustomData()
     -- while creating: the name typed in the creator, on the preview cat (the screens after the name screen show it)
     local creating = Creator.PendingName()
     if creating then
         custom = creating
         data = data or Creator.PreviewData()
+        warrior = Creator.PendingWarrior()
     end
     if not data then return end
     local prefixId, suffixId = data.PrefixNameId:ToString(), data.SuffixNameId:ToString()
@@ -192,6 +195,7 @@ local function applyName()
     local suffix = original:sub(#generated + 1)
     -- your own warrior suffix (names.ini Suffix) replaces the game's once you have one (not as a kit / apprentice)
     if ownSuffix ~= "" and suffixId ~= "_KIT" and suffixId ~= "_PAW" then suffix = ownSuffix end
+    if warrior then suffix = "" end
     local name = custom .. suffix
     if key == appliedKey and name == appliedText then return end
     if WaCa.SetText(key, name) then
