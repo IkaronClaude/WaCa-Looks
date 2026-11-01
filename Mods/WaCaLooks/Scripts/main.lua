@@ -144,6 +144,54 @@ local function relabel(gameName, name)
     end
 end
 
+-- SELECT YOUR CAT lists every cat by the game's name (a warrior start's Emberheart showed as "Sharppaw" - VM
+-- 2026-11-01): while that screen is up, each cat with a name of its own (its sidecar's [Name]) has its entry show it;
+-- the game's texts come back when the screen goes (another cat - or an NPC elsewhere - may use the same entry)
+local listed = {}         -- text key -> the game's text, while the list shows ours
+local function listNames()
+    local data = WaCa.ReadJson(WaCa.SaveDir() .. "/WrcGame.json")
+    if type(data) ~= "table" then return end
+    local n = 0
+    for save, chars in pairs(data) do
+        if save ~= "Shared" and type(chars) == "table" then
+            for index, character in pairs(chars) do
+                pcall(function()
+                    local c = character.GameplayProgression["Gameplay.Combat.Character.Cat.Player"].Customization
+                    local prefixId, suffixId = c:match('PrefixNameId="([^"]*)"'), c:match('SuffixNameId="([^"]*)"')
+                    local side = WaCa.ReadIni(WaCa.SlotFile(SLOT_FILE, save .. "-" .. tostring(index)) or "") or {}
+                    local nm = side["Name"] or {}
+                    local custom = nm.Prefix or ""
+                    if custom == "" or not prefixId or prefixId == "" or not suffixId then return end
+                    local key = prefixId .. suffixId
+                    local original = listed[key] or WaCa.GetText(key)
+                    local generated = generatedPrefix(prefixId)
+                    if generated == "" or original:sub(1, #generated) ~= generated then return end
+                    local suffix = original:sub(#generated + 1)
+                    if (nm.Suffix or "") ~= "" and suffixId ~= "_KIT" and suffixId ~= "_PAW" then suffix = nm.Suffix end
+                    if nm.Warrior == "1" then suffix = "" end
+                    if WaCa.SetText(key, custom .. suffix) then
+                        listed[key] = original
+                        n = n + 1
+                    end
+                end)
+            end
+        end
+    end
+    if n > 0 then log("select your cat: %d cat(s) listed by their own names", n) end
+end
+local function unlistNames()
+    for key, original in pairs(listed) do WaCa.SetText(key, original) end
+    listed = {}
+end
+WaCa.On("ScreenShown", function(screen)
+    local ok, list = pcall(function() return screen:GetClass():GetFName():ToString():find("SelectYourCat") ~= nil end)
+    if ok and list then pcall(listNames) end
+end)
+WaCa.On("ScreenHidden", function(screen)
+    local ok, list = pcall(function() return screen:GetClass():GetFName():ToString():find("SelectYourCat") ~= nil end)
+    if ok and list and next(listed) then pcall(unlistNames) end
+end)
+
 local function applyName()
     local ini = WaCa.ReadIni(modDir .. "/config/names.ini")
     local cfg = ini and ini["Player"] or {}
