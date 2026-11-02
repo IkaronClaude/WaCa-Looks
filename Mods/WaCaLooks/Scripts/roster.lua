@@ -132,8 +132,29 @@ end
 local pinnedLooks = {}   -- full name key -> roster section (for its appearance keys, applied to the spawned NPC)
 local lookBuilt = {}     -- component -> true once rebuilt for its pinned look
 
+-- NAMEPLATES BUILT BEFORE A RENAME (library exercise 2026-11-02: Troutwing pinned as Mossfeather spoke and fought as
+-- Mossfeather, but her floating nameplate still read "Troutwing" - the game copies the name into the plate when it
+-- builds it, natively, no function to hook). After a rename, the plates already built with the old name are set anew;
+-- plates built later read the new name themselves.
+local function renamePlates(old, new)
+    if not old or old == "" or old == new then return 0 end
+    local n = 0
+    for _, t in ipairs(FindAllOf("TextBlock") or {}) do
+        pcall(function()
+            if t:GetFName():ToString() == "mcGuiTextName" and t:GetText():ToString() == old
+                and t:GetOuter():GetOuter():GetClass():GetFName():ToString() == "WBP_GuiQuestActorName_C" then
+                t:SetText(FText(new))
+                n = n + 1
+            end
+        end)
+    end
+    return n
+end
+
 local function pin(d, section, label)
     local before = str(d.PrefixNameId) .. str(d.SuffixNameId)
+    local oldName
+    pcall(function() oldName = WaCa.GetText(before) end)
     for _, k in ipairs(section.__order) do
         if fieldSet[k] then
             local v = section[k]
@@ -145,6 +166,13 @@ local function pin(d, section, label)
     end
     local key = str(d.PrefixNameId) .. str(d.SuffixNameId)
     if section.Name and section.Name ~= "" and WaCa.GetText(key) ~= section.Name then WaCa.SetText(key, section.Name) end
+    if section.Name and section.Name ~= "" then
+        -- (the old name as the text read before, or as the section names the cat - [Cat.Troutwing] - after a reload)
+        for _, old in ipairs({ oldName, tostring(label or ""):match("^Cat%.(.+)$") }) do
+            local n = renamePlates(old, section.Name)
+            if n > 0 then log("roster: %d nameplate(s) already built read %s - now %s", n, old, section.Name) end
+        end
+    end
     pinnedLooks[key] = section
     if before ~= key then renamed[before] = str(d.SuffixNameId) end
     return label
