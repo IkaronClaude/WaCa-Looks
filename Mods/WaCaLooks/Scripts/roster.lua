@@ -220,7 +220,7 @@ local function livePin(comp, d, key)
         section, label = liveSections["Cat." .. name], "Cat." .. name
     else
         pcall(function()
-            local role = comp:GetOwner().narrativeRole
+            local role = (WaCa.Live(comp:GetOwner()) or error("no owner")).narrativeRole
             local roleName = type(role) == "number" and enumName("ENarrativeRole", role)
             if roleName and liveSections["Narrative." .. roleName] then
                 section, label = liveSections["Narrative." .. roleName], "Narrative." .. roleName

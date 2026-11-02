@@ -115,7 +115,8 @@ local function playerCustomData()
     local pawn = pc.Pawn
     if not pawn or not pawn:IsValid() then return nil end
     for _, comp in ipairs(FindAllOf("SwtAdventureCustomizableMeshComponent") or {}) do
-        if comp:IsValid() and comp:GetOwner():GetFullName() == pawn:GetFullName() then return comp.CustomData end
+        local owner = comp:IsValid() and WaCa.Live(comp:GetOwner())
+        if owner and owner:GetFullName() == pawn:GetFullName() then return comp.CustomData end
     end
     return nil
 end
