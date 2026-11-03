@@ -1381,6 +1381,15 @@ function Creator.Init(c)
     end)
     -- raw key presses (KeyDown fires as the key reaches the game window, before the game handles it): the reaction
     -- runs on the next tick, after the game saw the key; the name box is entered on the key's release (NameKey)
+    -- (a GAMEPAD button never comes as KeyDown / KeyUp - those are keyboard / mouse window messages: library sweep
+    -- 2026-11-03, the pad's confirm and Gamepad_LeftThumbstick couldn't reach the name box. The game's screens get every
+    -- device's key in OnKeyPressed: its Gamepad_ keys go to NameKey from there - the keyboard's stay on KeyUp / KeyDown)
+    WaCa.Watch("OnKeyPressed", "/Script/SwtEngine.SwtScreen", "WaCaScreenKey", "pre", "Key")
+    WaCa.On("WaCaScreenKey", function(_, key)
+        if type(key) == "string" and key:find("^Gamepad") then
+            ExecuteInGameThread(function() Creator.NameKey(key) end)
+        end
+    end)
     WaCa.On("KeyUp", function(_, name)
         ExecuteInGameThread(function() Creator.NameKey(name, true) end)
     end)
