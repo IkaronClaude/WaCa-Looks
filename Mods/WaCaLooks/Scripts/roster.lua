@@ -372,9 +372,109 @@ function Roster.Run(force)
     syncSpawned()
 end
 
+-- THE ROSTER CHECKED (library pre-work 2026-11-03, a pack's own cat: a misspelled key, a colour that isn't one, or a
+-- [Cat.<name>] for a name no cat has did nothing, without a word): each key one of the cat's data fields, a coat slot
+-- (Fur ...), <Part>.<slot>, a mask, Look or Name; each coat colour a colour (or, per part, a slot's name); and, once the
+-- world is up, each [Cat.<name>] a name some cat of this save has - else named in the log, with the nearest real one.
+local function nearest(word, pool)
+    local best, bestD
+    for k in pairs(pool) do
+        local a, b = tostring(word):lower(), tostring(k):lower()
+        local prev = {}
+        for j = 0, #b do prev[j] = j end
+        for i = 1, #a do
+            local cur = { [0] = i }
+            for j = 1, #b do
+                cur[j] = math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + ((a:sub(i, i) == b:sub(j, j)) and 0 or 1))
+            end
+            prev = cur
+        end
+        if not bestD or prev[#b] < bestD then best, bestD = k, prev[#b] end
+    end
+    return best, bestD
+end
+local function checkKeys(sections)
+    local keys = { Name = true, Look = true, PatternMask = true, MarkingsMask = true }
+    for f in pairs(fieldSet) do keys[f] = true end
+    for slot in pairs(WaCa.COAT_COLORS or {}) do keys[slot] = true end
+    local problems = 0
+    for name, sec in pairs(sections) do
+        for _, k in ipairs(sec.__order or {}) do
+            local part, slot = tostring(k):match("^(%w+)%.(%w+)$")
+            local isSlot = (WaCa.COAT_COLORS or {})[k] or (part and (WaCa.COAT_COLORS or {})[slot])
+            if not keys[k] and not (part and (WaCa.COAT_COLORS or {})[slot]) then
+                local near, d = nearest(k, keys)
+                log("roster: [%s] %s isn't a roster key - left out%s", name, k, (near and d <= 3) and (" (did you mean " .. near .. "?)") or "")
+                problems = problems + 1
+            elseif isSlot and not WaCa.ParseColor(sec[k]) and not (part and (WaCa.COAT_COLORS or {})[sec[k]]) then
+                log("roster: [%s] %s = %s isn't a colour (#RRGGBB)%s", name, k, tostring(sec[k]), part and " or a coat slot's name" or "")
+                problems = problems + 1
+            end
+        end
+    end
+    return problems
+end
+-- the game's name prefixes ("Trout", "Moss" ... - STR_CAT_NAME<n> as far as the text table goes)
+local namePrefixes
+local function prefixes()
+    if namePrefixes then return namePrefixes end
+    namePrefixes = {}
+    local misses = 0
+    for n = 1, 600 do
+        local kit = WaCa.GetText("STR_CAT_NAME" .. n .. "_KIT")
+        local p = kit and kit:match("^(.-)kit$")
+        if p and p ~= "" then namePrefixes[p] = true misses = 0
+        else
+            misses = misses + 1
+            if misses > 20 then break end
+        end
+    end
+    return namePrefixes
+end
+-- a [Cat.<name>]: some cat of the save has it, or it can be one (one of the game's prefixes + a suffix) - else named,
+-- with the nearest name of the game's own parts (a camp cat far away isn't in the world: by the name tables, not by
+-- who is about - [Cat.Troutwing] was flagged only because she wasn't near, VM 2026-11-03)
+local function checkNames(sections)
+    local known = {}
+    pcall(function() for _, c in ipairs(WaCa.StoryCats() or {}) do if c.name then known[c.name] = true end end end)
+    pcall(function() for _, c in ipairs(WaCa.Cats() or {}) do if c.name then known[c.name] = true end end end)
+    local pre = prefixes()
+    if not next(pre) then return end
+    for name in pairs(sections) do
+        local cat = tostring(name):match("^Cat%.(.+)$")
+        if cat and not known[cat] then
+            local formable = false
+            for p in pairs(pre) do
+                if #cat > #p and cat:sub(1, #p) == p then formable = true break end
+            end
+            if not formable then
+                -- (the nearest: a prefix close to the name's start + the rest as it is)
+                local best, bestD
+                for i = 3, #cat - 2 do
+                    local head, rest = cat:sub(1, i), cat:sub(i + 1)
+                    local near, d = nearest(head, pre)
+                    if near and (not bestD or d < bestD) then best, bestD = near .. rest, d end
+                end
+                log("roster: [%s] - %s isn't a name the game can give a cat (one of its prefixes + a suffix)%s", name, cat,
+                    (best and bestD <= 2) and (" - did you mean " .. best .. "?") or "")
+            end
+        end
+    end
+end
+
 function Roster.Init(ctx)
     WaCa, log, modDir, modsDir, lookOf = ctx.WaCa, ctx.log, ctx.modDir, ctx.modsDir, ctx.lookOf
     for _, f in ipairs(WaCa.CAT_DATA_FIELDS) do fieldSet[f] = true end
+    pcall(function() checkKeys(loadRosters()) end)
+    -- (the names: once a save's cats are in the world - its HUD shown)
+    local namesChecked = false
+    WaCa.On("ScreenShown", function(screen)
+        if namesChecked then return end
+        local ok, n = pcall(function() return screen:GetClass():GetFName():ToString() end)
+        if not (ok and n:find("^WBP_GuiHudGame")) then return end
+        namesChecked = true
+        ExecuteInGameThreadWithDelay(20000, function() pcall(checkNames, loadRosters()) end)
+    end)
     pcall(RegisterHook, "/Script/SwtQuest.QuestManager:OnNPCGenerationCompleted", function() end, function()
         ExecuteInGameThread(function() Roster.Run(true) end)
     end)
