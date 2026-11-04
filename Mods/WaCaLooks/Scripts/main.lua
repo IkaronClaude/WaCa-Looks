@@ -5,15 +5,16 @@
 -- the game's save. Only what you see changes: the save keeps the game's own values (online play and uninstalling see
 -- the game's look). Needs WaCa Core.
 local VERSION = "1.0.0"
-local WaCa = require("WaCa")
+local hasCore, WaCa = pcall(require, "WaCa")    -- (no WaCa Core: its library is missing too)
 
 local modDir = debug.getinfo(1, "S").source:match("^@(.+)[/\\]Scripts[/\\]main%.lua$") or "."
 local function log(fmt, ...) print(string.format("[WaCaLooks] " .. fmt .. "\n", ...)) end
 log("%s loaded", VERSION)
-if not WaCaNative_Command then
+if not (hasCore and WaCaNative_Command) then
     log("WaCa Core is not installed (or off) - this mod needs it: nothing applied")
     return
 end
+if not WaCa.Needs("1.0.0", "WaCaLooks") then return end
 
 local Creator = require("creator")
 
