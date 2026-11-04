@@ -91,8 +91,8 @@ local function loadRosters()
     local cfg = WaCa.ReadIni(modDir .. "/config/roster.ini")
     local list = cfg and cfg["Roster"] and cfg["Roster"].Rosters or ""
     local sections = {}
-    for name in list:gmatch("[^,]+") do
-        name = name:gsub("^%s+", ""):gsub("%s+$", "")
+    for raw in list:gmatch("[^,]+") do
+        local name = raw:gsub("^%s+", ""):gsub("%s+$", "")
         local path = name:find("[/\\]") and (modsDir .. "/" .. name) or (modDir .. "/rosters/" .. name .. ".ini")
         local ini = WaCa.ReadIni(path)
         if not ini then
