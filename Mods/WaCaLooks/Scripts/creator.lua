@@ -706,8 +706,8 @@ local function choicesFor(key)
     if key ~= "Look" then
         for _, n in ipairs(sortedEnum("EPatternType", "^P%d")) do table.insert(list, { label = n:gsub("_", " "), value = "game:" .. n }) end
         for _, n in ipairs(sortedEnum("EMarkingType", "^M%d")) do table.insert(list, { label = n:gsub("_", " "), value = "game:" .. n }) end
-        for name in (cfg.Packs or ""):gmatch("[^,]+") do
-            name = name:gsub("^%s+", ""):gsub("%s+$", "")
+        for raw in (cfg.Packs or ""):gmatch("[^,]+") do
+            local name = raw:gsub("^%s+", ""):gsub("%s+$", "")
             table.insert(list, { label = name .. " (pack)", value = name })
         end
     end
