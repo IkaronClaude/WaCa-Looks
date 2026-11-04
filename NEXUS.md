@@ -66,7 +66,7 @@ Vortex: untested - install manually.
 - Only what you see changes: the save, online play and other players see the game's own values.
 
 ## Source code & contributing
-Open source (Apache 2.0): TODO: https://github.com/IkaronClaude/WaCa-Looks
+Open source (Apache 2.0): https://github.com/IkaronClaude/WaCa-Looks
 
 **Contributions are very welcome** - new looks, pattern packs, bug reports, pull requests. Made a look you like? Share
 it as your own mod, or send it in to be included. Questions and ideas: GitHub issues or the comments here.
