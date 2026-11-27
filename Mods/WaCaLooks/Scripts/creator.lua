@@ -427,8 +427,22 @@ end
 -- The game's own screens don't use keyboard focus (they navigate their own way), so focus entering the name screen IS
 -- the box taking it - by our confirm, or a mouse click into it. (HasKeyboardFocus lags behind the event: a click into
 -- the box then Return did nothing - operator 2026-10-25.)
+-- BUT the game's own mouse (patch 1.1+) gives focus to whatever it clicks: clicking a NAME in the list read as 'into the
+-- box', its focus moving on as 'out of the box' = goOn, which pressed Enter - one click confirmed the name and started
+-- the game (operator log 2026-11-27 19:05:19). So focus counts as the box's only when we focused it (wantFocus), the
+-- mouse is over the box, or the box has it.
 local function nameFocusIn(screen)
-    if not ourNameScreen(screen) then return end
+    local box = ourNameScreen(screen)
+    if not box then return end
+    local okH, hovered = pcall(function() return box:IsHovered() end)
+    local okF, has = pcall(function() return box:HasKeyboardFocus() end)
+    if not (name.wantFocus or (okH and hovered) or (okF and has)) then
+        if not name.saidOtherFocus then
+            name.saidOtherFocus = true
+            log("name screen: focus on the screen, not the name box (the game's own mouse) - left to the game")
+        end
+        return
+    end
     name.focused = true
     name.wantFocus = nil
 end
